@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EquityStudio | Portfolio Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .backdrop-blur { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+        .animate-pop-in { animation: pop-in 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .animate-slide-in { animation: slide-in 0.3s ease-out; }
+        @keyframes pop-in { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        @keyframes slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="fixed inset-0 z-[100] bg-white flex flex-col items-center justify-center transition-opacity duration-500">
+        <div class="w-12 h-12 border-4 border-slate-200 border-t-slate-900 rounded-full animate-spin mb-4"></div>
+        <p class="text-sm font-bold text-slate-400 uppercase tracking-widest">EquityStudio Loading</p>
+    </div>
+
+    <!-- Security Lock Screen (Conditional) -->
+    <div id="lockScreen" class="fixed inset-0 z-[90] bg-white hidden flex flex-col items-center justify-center p-6 text-center">
+        <div class="w-16 h-16 bg-slate-900 rounded-2xl flex items-center justify-center mb-6 shadow-xl">
+            <svg class="text-white" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h2 class="text-2xl font-black mb-2">Vault Locked</h2>
+        <p class="text-slate-500 text-sm mb-8">Enter your security PIN to access your portfolio.</p>
+        <div class="flex gap-3 mb-8">
+            <input type="password" maxlength="6" id="pinInput" placeholder="••••" class="w-32 text-center text-2xl font-black tracking-widest bg-slate-100 border-none rounded-xl px-4 py-3 focus:ring-2 focus:ring-slate-900 outline-none">
+        </div>
+        <button onclick="unlockPortfolio()" class="bg-slate-900 text-white px-10 py-3 rounded-xl font-bold shadow-lg hover:bg-slate-800 transition-all">Unlock</button>
+        <p id="lockError" class="text-rose-500 text-xs mt-4 font-bold hidden">Incorrect PIN. Please try again.</p>
+    </div>
+
+    <!-- Sticky Header -->
+    <div class="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200">
+        <nav class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between border-b border-slate-50">
+            <div class="flex items-center gap-2">
+                <div class="w-7 h-7 bg-slate-900 rounded-lg flex items-center justify-center">
+                    <span class="text-white font-bold text-[10px]">ES</span>
+                </div>
+                <h1 class="text-lg font-bold tracking-tight">EquityStudio</h1>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <div class="flex bg-slate-100 p-0.5 rounded-lg">
+                    <button onclick="switchMarket('US')" id="btnUS" class="px-3 py-1 rounded-md text-[11px] font-bold transition-all bg-white shadow-sm text-slate-900">US ($)</button>
+                    <button onclick="switchMarket('Local')" id="btnLocal" class="px-3 py-1 rounded-md text-[11px] font-bold transition-all text-slate-500">LOCAL (#)</button>
+                </div>
+                <button onclick="togglePinModal()" class="text-slate-400 hover:text-slate-900 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+                </button>
+            </div>
+        </nav>
+
+        <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
+            <div>
+                <p class="text-slate-400 text-[9px] font-bold uppercase tracking-widest mb-0.5">Net Portfolio Value</p>
+                <h2 class="text-3xl font-black tracking-tight">
+                    <span id="currencySymbol" class="text-slate-300">$</span><span id="totalValue">0.00</span>
+                </h2>
+            </div>
+            <button onclick="openEntryModal()" class="bg-slate-900 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-slate-800 transition-colors shadow-lg flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                Add
+            </button>
+        </div>
+    </div>
+
+    <main class="max-w-5xl mx-auto px-4 py-8">
+        <!-- List Header -->
+        <div id="listHeader" class="hidden md:grid grid-cols-12 gap-4 px-6 mb-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <div class="col-span-4">Asset</div>
+            <div class="col-span-2 text-right">Units</div>
+            <div class="col-span-3 text-right">Avg. Cost</div>
+            <div class="col-span-3 text-right">Total Value</div>
+        </div>
+
+        <div id="assetList" class="space-y-2">
+            <!-- Dynamic Content -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden bg-white border-2 border-dashed border-slate-200 rounded-3xl p-16 text-center">
+            <div class="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg class="text-slate-300" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            </div>
+            <h3 class="text-xl font-semibold text-slate-800">No assets tracked</h3>
+            <p class="text-slate-500 mt-2 mb-6 text-sm">Log your first transaction to see your analytics.</p>
+            <button onclick="openEntryModal()" class="text-slate-900 font-bold underline decoration-2 underline-offset-4 text-sm">Add your first asset</button>
+        </div>
+    </main>
+
+    <!-- Entry Modal -->
+    <div id="entryModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-pop-in">
+            <div class="p-6">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-xl font-bold tracking-tight text-slate-800">New Entry</h3>
+                    <button onclick="closeEntryModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="flex p-1 bg-slate-100 rounded-lg">
+                        <button id="btnBuy" onclick="setEntryType('BUY')" class="flex-1 py-1.5 rounded-md text-xs font-bold transition-all bg-white shadow-sm text-slate-900">BUY</button>
+                        <button id="btnSell" onclick="setEntryType('SELL')" class="flex-1 py-1.5 rounded-md text-xs font-bold transition-all text-slate-500">SELL</button>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Ticker</label>
+                            <input id="inTicker" placeholder="AAPL" class="w-full bg-slate-50 border border-slate-100 rounded-lg px-3 py-2 text-sm uppercase font-bold text-slate-800">
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Price</label>
+                            <input id="inPrice" type="number" placeholder="0.00" oninput="calcEntryTotal()" class="w-full bg-slate-50 border border-slate-100 rounded-lg px-3 py-2 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Company Name</label>
+                        <input id="inName" placeholder="Apple Inc." class="w-full bg-slate-50 border border-slate-100 rounded-lg px-3 py-2 text-sm">
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Units</label>
+                        <input id="inUnits" type="number" placeholder="0" oninput="calcEntryTotal()" class="w-full bg-slate-50 border border-slate-100 rounded-lg px-3 py-2 text-sm">
+                    </div>
+
+                    <div class="bg-slate-50 p-4 rounded-xl flex justify-between items-center border border-slate-100">
+                        <div>
+                            <p class="text-[9px] font-bold text-slate-400 uppercase mb-0.5">Estimated Total</p>
+                            <p class="text-xl font-black text-slate-900"><span class="formCurrency">$</span><span id="formTotal">0.00</span></p>
+                        </div>
+                        <div id="entryBadge" class="text-emerald-500 text-[10px] font-bold px-2 py-0.5 rounded-md border border-current uppercase">BUY</div>
+                    </div>
+
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="closeEntryModal()" class="flex-1 bg-slate-100 text-slate-600 py-3 rounded-xl font-bold text-sm">Cancel</button>
+                        <button onclick="saveEntry()" id="btnSave" class="flex-[2] bg-slate-900 text-white py-3 rounded-xl font-bold text-sm shadow-lg">Add Position</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Security PIN Modal -->
+    <div id="pinModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-pop-in">
+            <div class="p-6">
+                <h3 class="text-xl font-bold mb-2">Vault Security</h3>
+                <p class="text-xs text-slate-500 mb-6">Set a 4-6 digit numeric PIN to lock this portfolio. Leave empty to disable security.</p>
+                <input id="newPin" type="password" maxlength="6" placeholder="New PIN" class="w-full bg-slate-50 border border-slate-100 rounded-xl px-4 py-3 mb-4 text-center text-lg font-bold tracking-widest">
+                <div class="flex gap-2">
+                    <button onclick="togglePinModal()" class="flex-1 bg-slate-100 py-3 rounded-xl text-sm font-bold">Cancel</button>
+                    <button onclick="savePin()" class="flex-1 bg-slate-900 text-white py-3 rounded-xl text-sm font-bold">Save PIN</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ledger Drawer -->
+    <div id="ledgerDrawer" class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm hidden flex justify-end">
+        <div class="bg-white w-full max-w-xl h-full shadow-2xl flex flex-col animate-slide-in">
+            <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h3 id="ledgerTicker" class="text-2xl font-bold">TICKER</h3>
+                    <p id="ledgerName" class="text-slate-500 text-sm">Company Name</p>
+                </div>
+                <button onclick="closeLedger()" class="p-2 hover:bg-slate-100 rounded-full">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <div id="ledgerStats" class="p-6 bg-slate-50 grid grid-cols-2 gap-4">
+                <!-- Stats injected here -->
+            </div>
+            <div class="flex-1 overflow-y-auto p-6" id="ledgerLogs">
+                <!-- Logs injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] px-6 py-3 bg-slate-900 text-white rounded-full shadow-2xl hidden animate-slide-up text-sm font-semibold"></div>
+
+    <script>
+        // --- Local Storage Adapter ---
+        const LS_KEYS = {
+            TXS: 'equity_studio_transactions',
+            PIN: 'equity_studio_pin'
+        };
+
+        // App State
+        let currentMarket = 'US';
+        let transactions = JSON.parse(localStorage.getItem(LS_KEYS.TXS) || '[]');
+        let securityPin = localStorage.getItem(LS_KEYS.PIN) || null;
+        let isUnlocked = !securityPin;
+        let activeEntryType = 'BUY';
+
+        // --- Initialization ---
+        function init() {
+            setTimeout(() => {
+                document.getElementById('loadingOverlay').classList.add('opacity-0');
+                setTimeout(() => document.getElementById('loadingOverlay').classList.add('hidden'), 500);
+
+                if (securityPin && !isUnlocked) {
+                    document.getElementById('lockScreen').classList.remove('hidden');
+                } else {
+                    render();
+                }
+            }, 800);
+        }
+
+        window.unlockPortfolio = function() {
+            const input = document.getElementById('pinInput').value;
+            if (input === securityPin) {
+                isUnlocked = true;
+                document.getElementById('lockScreen').classList.add('hidden');
+                render();
+            } else {
+                document.getElementById('lockError').classList.remove('hidden');
+                document.getElementById('pinInput').value = '';
+            }
+        };
+
+        // --- Logic & Calculations ---
+        function calculateProfiles() {
+            const marketTxs = transactions.filter(t => t.market === currentMarket);
+            const grouped = {};
+            
+            // Sort by timestamp
+            const sorted = [...marketTxs].sort((a, b) => a.timestamp - b.timestamp);
+
+            sorted.forEach(tx => {
+                if (!grouped[tx.ticker]) grouped[tx.ticker] = [];
+                grouped[tx.ticker].push(tx);
+            });
+
+            const profiles = Object.keys(grouped).map(ticker => {
+                const group = grouped[ticker];
+                let totalUnits = 0;
+                let averageCost = 0;
+
+                group.forEach(tx => {
+                    if (tx.type === 'BUY') {
+                        const newUnits = totalUnits + tx.units;
+                        const newCost = (totalUnits * averageCost) + (tx.units * tx.price);
+                        averageCost = newCost / newUnits;
+                        totalUnits = newUnits;
+                    } else {
+                        totalUnits -= tx.units;
+                    }
+                });
+
+                return {
+                    ticker,
+                    name: group[0].name,
+                    totalUnits,
+                    averageCost,
+                    totalInvested: totalUnits * averageCost,
+                    transactions: [...group].reverse()
+                };
+            }).filter(p => p.totalUnits > 0);
+
+            return profiles;
+        }
+
+        // --- UI Rendering ---
+        function render() {
+            const profiles = calculateProfiles();
+            const listContainer = document.getElementById('assetList');
+            const totalVal = profiles.reduce((sum, p) => sum + p.totalInvested, 0);
+            const symbol = currentMarket === 'US' ? '$' : '#';
+
+            document.getElementById('totalValue').innerText = totalVal.toLocaleString(undefined, {minimumFractionDigits: 2});
+            document.getElementById('currencySymbol').innerText = symbol;
+
+            if (profiles.length === 0) {
+                document.getElementById('emptyState').classList.remove('hidden');
+                document.getElementById('listHeader').classList.add('hidden');
+                listContainer.innerHTML = '';
+                return;
+            }
+
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('listHeader').classList.remove('hidden');
+
+            listContainer.innerHTML = profiles.map(p => `
+                <div onclick="openLedger('${p.ticker}')" class="bg-white border border-slate-200 px-6 py-3.5 rounded-xl hover:border-slate-400 hover:shadow-sm transition-all cursor-pointer group flex flex-col md:grid md:grid-cols-12 md:items-center gap-2 md:gap-4">
+                    <div class="col-span-4 flex items-center gap-3">
+                        <div class="w-10 h-10 bg-slate-50 rounded-lg flex items-center justify-center font-black text-slate-700 text-xs border border-slate-100 group-hover:bg-slate-900 group-hover:text-white transition-colors">
+                            ${p.ticker.substring(0, 2)}
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-sm leading-none mb-1 text-slate-900">${p.ticker}</h3>
+                            <p class="text-slate-400 text-[11px] truncate max-w-[140px] font-medium">${p.name}</p>
+                        </div>
+                    </div>
+                    <div class="col-span-2 flex justify-between md:block text-right">
+                        <span class="md:hidden text-[10px] font-bold text-slate-400 uppercase">Units</span>
+                        <span class="font-semibold text-sm text-slate-700">${p.totalUnits.toLocaleString()}</span>
+                    </div>
+                    <div class="col-span-3 flex justify-between md:block text-right">
+                        <span class="md:hidden text-[10px] font-bold text-slate-400 uppercase">Avg Cost</span>
+                        <span class="font-medium text-sm text-slate-500"><span class="text-slate-300 mr-0.5">${symbol}</span>${p.averageCost.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                    </div>
+                    <div class="col-span-3 flex justify-between md:block text-right">
+                        <span class="md:hidden text-[10px] font-bold text-slate-400 uppercase">Total</span>
+                        <span class="font-black text-sm text-slate-900"><span class="text-slate-400 mr-0.5">${symbol}</span>${p.totalInvested.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // --- Actions & Helpers ---
+        window.switchMarket = (m) => {
+            currentMarket = m;
+            const isUS = m === 'US';
+            document.getElementById('btnUS').className = isUS ? 'px-3 py-1 rounded-md text-[11px] font-bold transition-all bg-white shadow-sm text-slate-900' : 'px-3 py-1 rounded-md text-[11px] font-bold transition-all text-slate-500';
+            document.getElementById('btnLocal').className = !isUS ? 'px-3 py-1 rounded-md text-[11px] font-bold transition-all bg-white shadow-sm text-slate-900' : 'px-3 py-1 rounded-md text-[11px] font-bold transition-all text-slate-500';
+            render();
+        };
+
+        window.openEntryModal = () => {
+            document.getElementById('entryModal').classList.remove('hidden');
+            document.querySelectorAll('.formCurrency').forEach(el => el.innerText = currentMarket === 'US' ? '$' : '#');
+        };
+
+        window.closeEntryModal = () => {
+            document.getElementById('entryModal').classList.add('hidden');
+            document.getElementById('inTicker').value = '';
+            document.getElementById('inName').value = '';
+            document.getElementById('inUnits').value = '';
+            document.getElementById('inPrice').value = '';
+            document.getElementById('formTotal').innerText = '0.00';
+        };
+
+        window.setEntryType = (t) => {
+            activeEntryType = t;
+            const isBuy = t === 'BUY';
+            document.getElementById('btnBuy').className = isBuy ? 'flex-1 py-1.5 rounded-md text-xs font-bold transition-all bg-white shadow-sm text-slate-900' : 'flex-1 py-1.5 rounded-md text-xs font-bold transition-all text-slate-500';
+            document.getElementById('btnSell').className = !isBuy ? 'flex-1 py-1.5 rounded-md text-xs font-bold transition-all bg-white shadow-sm text-slate-900' : 'flex-1 py-1.5 rounded-md text-xs font-bold transition-all text-slate-500';
+            document.getElementById('entryBadge').innerText = t;
+            document.getElementById('entryBadge').className = isBuy ? 'text-emerald-500 text-[10px] font-bold px-2 py-0.5 rounded-md border border-current uppercase' : 'text-rose-500 text-[10px] font-bold px-2 py-0.5 rounded-md border border-current uppercase';
+        };
+
+        window.calcEntryTotal = () => {
+            const units = parseFloat(document.getElementById('inUnits').value) || 0;
+            const price = parseFloat(document.getElementById('inPrice').value) || 0;
+            document.getElementById('formTotal').innerText = (units * price).toLocaleString(undefined, {minimumFractionDigits: 2});
+        };
+
+        window.saveEntry = () => {
+            const ticker = document.getElementById('inTicker').value.toUpperCase();
+            const name = document.getElementById('inName').value;
+            const units = parseFloat(document.getElementById('inUnits').value);
+            const price = parseFloat(document.getElementById('inPrice').value);
+
+            if (!ticker || !name || !units || !price) {
+                showToast("Missing fields", true);
+                return;
+            }
+
+            const newTx = {
+                id: Date.now().toString(),
+                ticker, name, units, price,
+                type: activeEntryType,
+                market: currentMarket,
+                timestamp: Date.now()
+            };
+
+            transactions.push(newTx);
+            localStorage.setItem(LS_KEYS.TXS, JSON.stringify(transactions));
+            
+            showToast("Entry saved!");
+            closeEntryModal();
+            render();
+        };
+
+        window.openLedger = (ticker) => {
+            const profile = calculateProfiles().find(p => p.ticker === ticker);
+            if (!profile) return;
+
+            document.getElementById('ledgerTicker').innerText = profile.ticker;
+            document.getElementById('ledgerName').innerText = profile.name;
+            const symbol = currentMarket === 'US' ? '$' : '#';
+
+            document.getElementById('ledgerStats').innerHTML = `
+                <div class="bg-white p-4 rounded-xl border border-slate-200">
+                    <p class="text-[10px] text-slate-400 font-bold uppercase mb-1">Weighted Avg</p>
+                    <p class="text-xl font-bold">${symbol}${profile.averageCost.toLocaleString(undefined, {minimumFractionDigits: 2})}</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200">
+                    <p class="text-[10px] text-slate-400 font-bold uppercase mb-1">Net Exposure</p>
+                    <p class="text-xl font-bold">${symbol}${profile.totalInvested.toLocaleString(undefined, {minimumFractionDigits: 2})}</p>
+                </div>
+            `;
+
+            document.getElementById('ledgerLogs').innerHTML = profile.transactions.map(tx => `
+                <div class="flex items-center justify-between p-4 rounded-xl border border-slate-100 bg-white group/item mb-3">
+                    <div class="flex items-center gap-4">
+                        <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-[10px] ${tx.type === 'BUY' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}">
+                            ${tx.type}
+                        </div>
+                        <div>
+                            <p class="font-bold text-slate-800 text-sm">${tx.units} @ ${symbol}${tx.price.toLocaleString()}</p>
+                            <p class="text-[11px] text-slate-400 uppercase tracking-tighter">${new Date(tx.timestamp).toLocaleDateString()}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <p class="font-bold text-slate-600 text-sm">${symbol}${(tx.units * tx.price).toLocaleString()}</p>
+                        <button onclick="deleteTx('${tx.id}')" class="text-rose-200 hover:text-rose-500 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            document.getElementById('ledgerDrawer').classList.remove('hidden');
+        };
+
+        window.closeLedger = () => document.getElementById('ledgerDrawer').classList.add('hidden');
+
+        window.deleteTx = (id) => {
+            if (!confirm("Delete this transaction?")) return;
+            transactions = transactions.filter(tx => tx.id !== id);
+            localStorage.setItem(LS_KEYS.TXS, JSON.stringify(transactions));
+            showToast("Deleted");
+            closeLedger();
+            render();
+        };
+
+        // --- Security Actions ---
+        window.togglePinModal = () => document.getElementById('pinModal').classList.toggle('hidden');
+
+        window.savePin = () => {
+            const pin = document.getElementById('newPin').value;
+            if (pin) {
+                localStorage.setItem(LS_KEYS.PIN, pin);
+                securityPin = pin;
+                showToast("PIN set successfully");
+            } else {
+                localStorage.removeItem(LS_KEYS.PIN);
+                securityPin = null;
+                showToast("Security disabled");
+            }
+            togglePinModal();
+        };
+
+        function showToast(msg, isError = false) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.className = `fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] px-6 py-3 rounded-full shadow-2xl animate-slide-up text-sm font-semibold ${isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
+            t.classList.remove('hidden');
+            setTimeout(() => t.classList.add('hidden'), 3000);
+        }
+
+        // Run
+        init();
+    </script>
+</body>
+</html>
